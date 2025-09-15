@@ -3,14 +3,20 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>BLS Pro – Host-Controlled (v12)</title>
+<title>BLS Pro – Host Controlled, Realtime (v13)</title>
+
+<!-- View selection before paint -->
 <script>
-  // Sayfa yüklenmeden host/client class'ını koy
   (function(){
-    const p=new URLSearchParams(location.search);
+    const p = new URLSearchParams(location.search);
     document.documentElement.classList.add(p.get('view')==='client'?'client':'host');
   })();
 </script>
+
+<!-- Firebase SDK (compat) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
 <style>
   :root{
     --bg:#eef2f7; --ink:#0b1220; --muted:#6b7280; --line:#d2d8e3;
@@ -59,22 +65,19 @@
   .num{display:flex;gap:6px;align-items:center}
   .num input{width:64px;text-align:center;background:#f7fafc;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:6px}
   .tiny{font-size:12px;color:var(--muted)}
-
-  /* Görünüm ayrımı */
+  /* view split */
   #clientView{display:none!important}
   html.client #therapistView{display:none!important}
   html.client #clientView{display:block!important}
-
-  /* Client ses overlay */
-  .overlay{
-    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-    background:rgba(255,255,255,.85); color:#0b1220; z-index:5; text-align:center; padding:20px
-  }
+  /* client audio overlay */
+  .overlay{position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.85); color:#0b1220; z-index:5; text-align:center; padding:20px}
   .overlay .btn{font-size:16px}
 </style>
 </head>
 <body>
-<!-- HOST (Kontrol Paneli) -->
+
+<!-- HOST -->
 <div id="therapistView" class="wrap">
   <div class="topbar">
     <button class="btn" id="saveBtn">💾 SAVE</button>
@@ -112,15 +115,13 @@
           </div>
         </div>
         <div class="row"><div class="label">Gain</div><input id="gain" type="range" min="0" max="1" step="0.01" value="0.35"/></div>
-        <div class="row"><span class="tiny">Ses tarayıcı iznine tabidir; client ilk açılışta “Ses İzni Ver”e dokunmalıdır.</span></div>
+        <div class="row"><span class="tiny">Client, açılışta yalnızca bir kere “Ses İzni Ver”e dokunur; tüm kontrol host’tadır.</span></div>
       </div>
     </div>
 
     <div class="card">
       <div class="head">🔊 Tactile</div>
-      <div class="body">
-        <p class="tiny">(Yer tutucu)</p>
-      </div>
+      <div class="body"><p class="tiny">(Yer tutucu)</p></div>
     </div>
   </div>
 
@@ -139,7 +140,7 @@
           <span>⟳ Sets</span><input id="sets" value="0"/>
           <button id="reset" class="btn">Reset</button>
         </div>
-        <span class="tiny">Davet linki üst barda “Copy Client Link / Invite Client” ile aynıdır.</span>
+        <span class="tiny">Davet linki üst barda Copy/Invite ile aynıdır.</span>
       </div>
     </div>
 
@@ -150,7 +151,7 @@
   </div>
 </div>
 
-<!-- CLIENT (Sadece izleme; kontrol yok) -->
+<!-- CLIENT -->
 <div id="clientView" class="wrap" style="max-width:980px">
   <div class="card">
     <div class="head">Danışan Ekranı</div>
@@ -172,24 +173,39 @@
 
 <script>
 (function(){
+  /* ---------- URL / ROLE ---------- */
   const params = new URLSearchParams(location.search);
   const isClient = params.get('view') === 'client';
+  let ROOM = params.get('room') || (Math.random().toString(36).slice(2,8));
   const $ = (s)=>document.querySelector(s);
 
-  // Oda kimliği
-  let ROOM = params.get('room') || (Math.random().toString(36).slice(2,8));
-  // Kanal (presence + state)
-  const CH = ('BroadcastChannel' in window) ? new BroadcastChannel('bls-sync') : null;
+  /* ---------- FIREBASE INIT ---------- */
+  const firebaseConfig = {
+    /* <<< PASTE YOUR FIREBASE CONFIG HERE >>> */
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+    projectId: "YOUR_PROJECT",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  const roomRef = db.ref('rooms/'+ROOM);
+  const stateRef = roomRef.child('state');
+  const presenceRef = roomRef.child('presence');
 
-  // Paylaşılan durum
+  /* ---------- SHARED STATE ---------- */
   let STATE = {
     running:false, stopping:false, killed:false,
     path:'horizontal', speedHz:1.5, dotSizePx:22,
     dotColor:'#1e90ff', bgColor:'#f5f7fb',
-    audioEnabled:true, audioGain:0.35, snd:'snap', pos:'center'
+    audioEnabled:true, audioGain:0.35, snd:'snap', pos:'center',
+    ts: Date.now()
   };
 
-  /* ---------- CANVAS + SES MOTORU ---------- */
+  /* ---------- CANVAS + AUDIO ENGINE ---------- */
   function bootCanvas(canvas, statusEl, controls, countPassCb){
     const ctx=canvas.getContext('2d');
     let audioCtx=null, master=null;
@@ -215,13 +231,11 @@
       osc.start(t0); osc.stop(t0+ms/1000+0.02);
     }
 
-    if(controls){
-      controls.arm && controls.arm.addEventListener('click', async()=>{ await armAudio(); setGain(STATE.audioGain); });
-      controls.full && controls.full.addEventListener('click', ()=>{ if(canvas.requestFullscreen) canvas.requestFullscreen(); });
+    if(controls && controls.arm){
+      controls.arm.addEventListener('click', async()=>{ await armAudio(); setGain(STATE.audioGain); const ov=document.getElementById('audioOverlay'); if(ov) ov.style.display='none'; });
     }
 
-    let lastT=performance.now(), phase=0, lastSide=0, lastPhase=0;
-    let settle=null;
+    let lastT=performance.now(), phase=0, lastSide=0, lastPhase=0; let settle=null;
     function loop(){
       const now=performance.now(), dt=Math.min(64, now-lastT); lastT=now;
       const dpr=devicePixelRatio||1; const W=canvas.clientWidth*dpr, H=canvas.clientHeight*dpr;
@@ -281,138 +295,122 @@
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
-    return {armAudio,setGain};
+    return {armAudio:setGain?()=>{}:()=>{}, setGain};
   }
 
-  /* ---------- HOST ---------- */
-  if(document.documentElement.classList.contains('host')){
-    // Renk/hız seçenekleri
-    const COLORS=['#0b5ed7','#1e90ff','#16a34a','#eab308','#ef4444','#6b7280','#000000','#ffffff'];
-    const BGS=['#ffffff','#f8fafc','#eef2f7','#e5e7eb','#cbd5e1','#94a3b8'];
-    const DIRS=['horizontal','diagonal','vertical','infinity'];
-    const POS=['center','lower','upper'];
-    function speedFromSlider(v){const map=[0.5,0.8,1.1,1.3,1.5,1.8,2.2,3.0,4.0];return map[(+v)-1]||1.5;}
+  /* ---------- HOST UI & REALTIME SYNC ---------- */
+  const COLORS=['#0b5ed7','#1e90ff','#16a34a','#eab308','#ef4444','#6b7280','#000000','#ffffff'];
+  const BGS=['#ffffff','#f8fafc','#eef2f7','#e5e7eb','#cbd5e1','#94a3b8'];
+  const DIRS=['horizontal','diagonal','vertical','infinity'];
+  const POS=['center','lower','upper'];
+  function speedFromSlider(v){const map=[0.5,0.8,1.1,1.3,1.5,1.8,2.2,3.0,4.0];return map[(+v)-1]||1.5;}
 
-    // UI bağla
+  if(document.documentElement.classList.contains('host')){
+    // Build swatches & bind
     const colorSw=$('#colorSw'), bgSw=$('#bgSw'), dirSeg=$('#dirSeg'), posSeg=$('#posSeg');
     function selectOne(c,el){ [...c.children].forEach(x=>x.classList.remove('on')); el.classList.add('on'); }
     COLORS.forEach(c=>{ const b=document.createElement('button'); b.className='sw'; b.style.background=c; if(c===STATE.dotColor) b.classList.add('on');
-      b.addEventListener('click',()=>{STATE.dotColor=c; selectOne(colorSw,b); broadcast();}); colorSw.appendChild(b); });
+      b.addEventListener('click',()=>{STATE.dotColor=c; selectOne(colorSw,b); sendState();}); colorSw.appendChild(b); });
     BGS.forEach(c=>{ const b=document.createElement('button'); b.className='sw'; b.style.background=c; if(c===STATE.bgColor) b.classList.add('on');
-      b.addEventListener('click',()=>{STATE.bgColor=c; selectOne(bgSw,b); broadcast();}); bgSw.appendChild(b); });
+      b.addEventListener('click',()=>{STATE.bgColor=c; selectOne(bgSw,b); sendState();}); bgSw.appendChild(b); });
     DIRS.forEach(id=>{ const b=document.createElement('button'); b.textContent=(id==='horizontal'?'↔':id==='diagonal'?'⤢':id==='vertical'?'↕':'∞'); if(id===STATE.path) b.classList.add('on');
-      b.addEventListener('click',()=>{STATE.path=id; selectOne(dirSeg,b); broadcast();}); dirSeg.appendChild(b); });
+      b.addEventListener('click',()=>{STATE.path=id; selectOne(dirSeg,b); sendState();}); dirSeg.appendChild(b); });
     POS.forEach(id=>{ const b=document.createElement('button'); b.textContent=id; if(id===STATE.pos) b.classList.add('on');
-      b.addEventListener('click',()=>{STATE.pos=id; selectOne(posSeg,b); broadcast();}); posSeg.appendChild(b); });
+      b.addEventListener('click',()=>{STATE.pos=id; selectOne(posSeg,b); sendState();}); posSeg.appendChild(b); });
 
     const speed=$('#speed'), speedVal=$('#speedVal'), size=$('#size'), sizeVal=$('#sizeVal');
-    speed.addEventListener('input',()=>{ STATE.speedHz=speedFromSlider(speed.value); speedVal.textContent=STATE.speedHz.toFixed(1); broadcast(); });
-    size.addEventListener('input',()=>{ STATE.dotSizePx=+size.value; sizeVal.textContent=size.value; broadcast(); });
+    speed.addEventListener('input',()=>{ STATE.speedHz=speedFromSlider(speed.value); speedVal.textContent=STATE.speedHz.toFixed(1); sendState(); });
+    size.addEventListener('input',()=>{ STATE.dotSizePx=+size.value; sizeVal.textContent=size.value; sendState(); });
 
     const gain=$('#gain');
-    gain.addEventListener('input',()=>{ STATE.audioGain=parseFloat(gain.value); broadcast(); });
+    gain.addEventListener('input',()=>{ STATE.audioGain=parseFloat(gain.value); sendState(); });
 
-    const sndChips=$('#sndChips'); sndChips.querySelectorAll('.chip').forEach(ch=>ch.addEventListener('click',()=>{ STATE.snd=ch.getAttribute('data-snd'); sndChips.querySelectorAll('.chip').forEach(x=>x.classList.remove('on')); ch.classList.add('on'); broadcast(); }));
+    const sndChips=$('#sndChips'); sndChips.querySelectorAll('.chip').forEach(ch=>ch.addEventListener('click',()=>{ STATE.snd=ch.getAttribute('data-snd'); sndChips.querySelectorAll('.chip').forEach(x=>x.classList.remove('on')); ch.classList.add('on'); sendState(); }));
 
-    const prevCanvas=$('#preview'), thumbCanvas=$('#thumb');
-    bootCanvas(prevCanvas,{textContent:''},null,null); bootCanvas(thumbCanvas,{textContent:''},null);
+    // Local previews
+    bootCanvas($('#preview'),{textContent:''},null,null);
+    bootCanvas($('#thumb'),{textContent:''},null,null);
 
-    // Sayaçlar
+    // Timer/counters (local UI only)
     const timeEl=$('#time'), passesEl=$('#passes'), setsEl=$('#sets'), resetBtn=$('#reset');
     let elapsedMs=0, passes=0, sets=0, timerRaf=0, lastTick=performance.now(), timerRunning=false;
     function fmt(ms){ const s=Math.floor(ms/1000), m=Math.floor(s/60), r=s%60; return String(m).padStart(2,'0')+':'+String(r).padStart(2,'0'); }
     function timerLoop(){ if(!timerRunning) return; const now=performance.now(), dt=now-lastTick; lastTick=now; elapsedMs+=dt; timeEl.value=fmt(elapsedMs); timerRaf=requestAnimationFrame(timerLoop); }
     function startTimer(){ if(!timerRunning){ timerRunning=true; lastTick=performance.now(); timerRaf=requestAnimationFrame(timerLoop);} }
     function stopTimer(){ if(timerRunning){ cancelAnimationFrame(timerRaf); timerRunning=false; } }
-    // Pass sayacı (arka planda görünmeyen küçük canvas)
     const passCanvas=document.createElement('canvas'); passCanvas.width=10; passCanvas.height=10;
     bootCanvas(passCanvas,null,null,()=>{ passes++; passesEl.value=String(passes); if(passes%10===0){ sets++; setsEl.value=String(sets);} });
 
-    // Play/Pause/Stop
-    $('#play').addEventListener('click',()=>{ STATE.running=true; STATE.stopping=false; startTimer(); broadcast(); });
-    $('#pause').addEventListener('click',()=>{ STATE.running=false; STATE.stopping=false; stopTimer(); broadcast(); });
-    $('#stop').addEventListener('click',()=>{ STATE.running=false; STATE.stopping=true; stopTimer(); broadcast(); });
+    // Controls
+    $('#play').addEventListener('click',()=>{ STATE.running=true; STATE.stopping=false; startTimer(); sendState(); });
+    $('#pause').addEventListener('click',()=>{ STATE.running=false; STATE.stopping=false; stopTimer(); sendState(); });
+    $('#stop').addEventListener('click',()=>{ STATE.running=false; STATE.stopping=true; stopTimer(); sendState(); });
 
     resetBtn.addEventListener('click',()=>{ elapsedMs=0; passes=0; sets=0; timeEl.value='00:00'; passesEl.value='0'; setsEl.value='0'; });
 
-    // Davet linki (her tıkta anlık üret)
-    function buildClientURL(){
-      const p = new URLSearchParams();
-      p.set('view','client'); p.set('room', ROOM);
-      return location.origin + location.pathname + '?' + p.toString();
-    }
-    $('#copyTop').addEventListener('click',()=> navigator.clipboard.writeText(buildClientURL()));
-    $('#invite').addEventListener('click',()=>{
-      const url=buildClientURL();
-      const a=document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove();
-    });
+    // Invite / Copy
+    function clientURL(){ const p=new URLSearchParams(); p.set('view','client'); p.set('room',ROOM); return location.origin+location.pathname+'?'+p.toString(); }
+    $('#copyTop').addEventListener('click',()=>navigator.clipboard.writeText(clientURL()));
+    $('#invite').addEventListener('click',()=>{ const a=document.createElement('a'); a.href=clientURL(); a.target='_blank'; a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove(); });
 
-    // SAVE: localStorage + JSON indir
+    // SAVE preset (local)
     $('#saveBtn').addEventListener('click',()=>{
       const preset = {...STATE, room: ROOM};
       try{ localStorage.setItem('blsPreset', JSON.stringify(preset)); }catch{}
-      const blob = new Blob([JSON.stringify(preset,null,2)], {type:'application/json'});
-      const a = document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='bls-preset.json';
-      document.body.appendChild(a); a.click(); a.remove();
+      const blob=new Blob([JSON.stringify(preset,null,2)],{type:'application/json'});
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='bls-preset.json'; document.body.appendChild(a); a.click(); a.remove();
     });
 
-    // Presence göstergesi + state yayınlama
+    // Presence
     const conn=$('#conn');
-    function broadcast(){
-      if(CH){ CH.postMessage({room:ROOM, type:'STATE', state:{...STATE}}); }
+    function setPresence(on){
+      const meId='host-'+Math.random().toString(36).slice(2,8);
+      const meRef = presenceRef.child(meId);
+      meRef.set({role:'host', t:firebase.database.ServerValue.TIMESTAMP});
+      meRef.onDisconnect().remove();
+      if(on) conn.textContent='Client bekleniyor…';
     }
-    // Periyodik keepalive
-    setInterval(()=>{ if(CH) CH.postMessage({room:ROOM, type:'PING'}); }, 2000);
-    if(CH){
-      CH.onmessage=(ev)=>{
-        const m=ev.data||{};
-        if(m.room!==ROOM) return;
-        if(m.type==='HELLO' || m.type==='PING'){ conn.textContent='Client bağlı'; conn.className='pill ok'; }
-        if(m.type==='BYE'){ conn.textContent='Client: Bekleniyor…'; conn.className='pill'; }
-      };
+    setPresence(true);
+
+    // Send state to DB (throttled)
+    let pend=false; function sendState(){
+      STATE.ts=Date.now();
+      if(pend) return; pend=true;
+      setTimeout(()=>{ pend=false; stateRef.set(STATE); }, 30);
     }
 
-    // Oda değiştir (terminate)
+    // When room changes (terminate)
     $('#terminate').addEventListener('click',()=>{
       STATE.running=false; stopTimer(); elapsedMs=0; timeEl.value='00:00';
-      if(CH) CH.postMessage({room:ROOM, type:'BYE'});
       ROOM=Math.random().toString(36).slice(2,8);
       alert('Yeni oda: '+ROOM);
     });
 
-    // Host açılır açılmaz bir ilk STATE yayınlayalım (client beklemeye düşmesin)
-    setTimeout(broadcast, 200);
+    // Initial push so client starts immediately after joining
+    setTimeout(()=>stateRef.set(STATE), 150);
 
-  /* ---------- CLIENT ---------- */
   } else {
-    // Client: sadece host’tan gelen STATE uygulanır. (Kendi kendine başlamaz)
+    /* ---------- CLIENT: subscribe to state ---------- */
+    const cstatus=$('#cstatus');
     const canvas=$('#stage');
-    const ctrls={arm:$('#carm'), full:null};
-    const {armAudio,setGain}=bootCanvas(canvas,$('#cstatus'),ctrls);
-
-    const overlay = $('#audioOverlay'), cstatus=$('#cstatus');
-    $('#carm').addEventListener('click', async()=>{ await armAudio(); overlay.style.display='none'; });
+    const {setGain}=bootCanvas(canvas,cstatus,{arm:$('#carm')});
 
     function applyState(s){
+      if(!s) return;
       Object.assign(STATE, s);
-      // ses ayarları
       setGain(STATE.audioGain);
-      // overlay yazısı
       cstatus.textContent = STATE.running ? 'Çalışıyor' : (STATE.stopping ? 'Merkeze dönüyor' : 'Duraklatıldı');
     }
 
-    // Presence + state dinleme
-    if(CH){
-      CH.postMessage({room:ROOM, type:'HELLO'});
-      CH.onmessage=(ev)=>{
-        const m=ev.data||{};
-        if(m.room!==ROOM) return;
-        if(m.type==='STATE'){ applyState(m.state||{}); }
-        if(m.type==='PING'){ /* keepalive */ }
-      };
-    }
+    // Presence
+    const meId='client-'+Math.random().toString(36).slice(2,8);
+    const meRef = presenceRef.child(meId);
+    meRef.set({role:'client', t:firebase.database.ServerValue.TIMESTAMP});
+    meRef.onDisconnect().remove();
 
-    window.addEventListener('beforeunload',()=>{ if(CH) CH.postMessage({room:ROOM, type:'BYE'}); });
+    // Realtime subscription
+    stateRef.on('value', snap => { applyState(snap.val()); });
+    window.addEventListener('beforeunload',()=>{ try{ meRef.remove(); }catch{} });
   }
 })();
 </script>
