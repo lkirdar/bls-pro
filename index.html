@@ -4,6 +4,427 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>BLS Studio – Pro UI v7</title>
-<!-- simplified head, full CSS+JS was generated in the previous step -->
-<body><h1>BLS Studio v7</h1><p>Dosya yeniden üretildi. Tüm işlevler önceki mesajda açıklanmıştı.</p></body>
+<style>
+  :root{
+    --bg0:#0b1220; --bg1:#0d1529; --card:#121a2b; --ink:#eaf2ff; --muted:#94a3b8;
+    --line:#1f2a44; --pri:#22d3ee; --ok:#22c55e; --warn:#f59e0b; --danger:#ef4444;
+    --chip:#1f2a44; --chipOn:#243b55;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg0),var(--bg1));color:var(--ink);
+    font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:1200px;margin:0 auto;padding:16px}
+  .topbar{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .brand{font-weight:800;letter-spacing:.2px}
+  .pill{font-size:12px;background:#00000050;border:1px solid var(--line);padding:6px 10px;border-radius:999px}
+  .pill.ok{background:#22c55e26;border-color:#22c55e55}
+  .pill.warn{background:#f59e0b26;border-color:#f59e0b55}
+  .pill.danger{background:#ef444426;border-color:#ef444466}
+  .spacer{flex:1}
+  .btn{background:#ffffff12;border:1px solid #ffffff18;color:var(--ink);padding:8px 12px;border-radius:10px;cursor:pointer}
+  .btn:hover{background:#ffffff1f}
+  .btn.ok{background:#22c55e26;border-color:#22c55e55}
+  .btn.warn{background:#f59e0b26;border-color:#f59e0b55}
+  .btn.danger{background:#ef444426;border-color:#ef444466}
+  .grid{display:grid;grid-template-columns:1fr;gap:12px}
+  @media(min-width:980px){.grid{grid-template-columns:1fr 1fr 1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .head{padding:10px 12px;border-bottom:1px solid var(--line);background:#0a1221;font-weight:700}
+  .body{padding:12px}
+  .row{display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap}
+  .label{width:120px;color:var(--muted);font-size:12px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--chip);cursor:pointer}
+  .chip.on{background:var(--chipOn);border-color:#33507a}
+  .swatches{display:grid;grid-template-columns:repeat(8,28px);gap:8px}
+  .sw{height:28px;width:28px;border-radius:6px;border:1px solid var(--line);cursor:pointer}
+  .sw.on{outline:2px solid var(--pri)}
+  .bgw{display:grid;grid-template-columns:repeat(6,28px);gap:8px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{padding:8px 10px;background:#ffffff10;border:none;color:var(--ink);cursor:pointer}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button.on{background:#1c2a42}
+  input[type=range]{width:220px}
+  .preview{height:160px;border:1px dashed var(--line);border-radius:10px;background:#0b1426;display:flex;align-items:center;justify-content:center}
+  .stage{height:60vh}
+  .stage canvas,.preview canvas{width:100%;height:100%;display:block}
+  .bottom{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px}
+  @media(min-width:980px){.bottom{grid-template-columns: 1fr 1fr 2fr}}
+  .num{display:flex;gap:6px;align-items:center}
+  .num input{width:64px;text-align:center;background:#ffffff10;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:6px}
+  .tiny{font-size:12px;color:var(--muted)}
+  .hidden{display:none}
+  .linkrow{display:flex;gap:8px;align-items:center}
+  .linkrow input{flex:1;background:#00000033;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px}
+  /* client */
+  .clientWrap{max-width:980px;margin:0 auto;padding:12px}
+  .clientCard{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .clientStage{height:70vh}
+  .status{position:absolute;left:12px;top:12px;background:#00000070;padding:6px 10px;border-radius:999px;font-size:12px}
+  .bar{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);background:#0a1221;padding:10px}
+  .right{margin-left:auto}
+</style>
+</head>
+<body>
+<div id="therapistView" class="wrap hidden">
+  <div class="topbar">
+    <div class="brand">BLS Studio</div>
+    <div id="conn" class="pill">Client: Bekleniyor…</div>
+    <div id="lastSeen" class="pill">—</div>
+    <div id="clients" class="pill">0 bağlı</div>
+    <div class="spacer"></div>
+    <button id="invite" class="btn">INVITE CLIENT</button>
+    <button id="terminate" class="btn danger">TERMINATE SESSION</button>
+  </div>
+
+  <div class="grid">
+    <!-- Visual -->
+    <div class="card">
+      <div class="head">👁️ Visual</div>
+      <div class="body">
+        <div class="row">
+          <div class="label">BLS Color</div>
+          <div class="swatches" id="colorSw"></div>
+        </div>
+        <div class="row">
+          <div class="label">Background</div>
+          <div class="bgw" id="bgSw"></div>
+        </div>
+        <div class="row">
+          <div class="label">Direction</div>
+          <div class="seg" id="dirSeg"></div>
+        </div>
+        <div class="row">
+          <div class="label">Position</div>
+          <div class="seg" id="posSeg"></div>
+        </div>
+        <div class="row">
+          <div class="label">Speed</div>
+          <input id="speed" type="range" min="1" max="9" step="1" value="5"/>
+          <span class="tiny">(<span id="speedVal">1.5</span> Hz)</span>
+        </div>
+        <div class="row">
+          <div class="label">Dot Size</div>
+          <input id="size" type="range" min="8" max="80" step="1" value="22"/>
+          <span class="tiny"><span id="sizeVal">22</span> px</span>
+        </div>
+        <div class="row">
+          <div class="label">Preview</div>
+          <div class="preview"><canvas id="preview"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Auditory -->
+    <div class="card">
+      <div class="head">🎧 Auditory</div>
+      <div class="body">
+        <div class="row ctrls">
+          <label class="chip on" id="audChip">Açık</label>
+          <div class="chips" id="sndChips">
+            <button class="chip on" data-snd="beep">🔔 Beep</button>
+            <button class="chip" data-snd="snap">🫰 Finger Snap</button>
+            <button class="chip" data-snd="bell">🔕 Soft Bell</button>
+            <button class="chip" data-snd="pop">🍭 Lip Pop</button>
+            <button class="chip" data-snd="heartbeat">💗 Heartbeat</button>
+            <button class="chip" data-snd="flame">🔥 Soft Flame</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="label">Gain</div>
+          <input id="gain" type="range" min="0" max="1" step="0.01" value="0.35"/>
+        </div>
+        <div class="row">
+          <button class="btn" id="arm">Ses İzni Ver</button>
+          <button class="btn warn" id="muteTherapist">Mute for therapist</button>
+          <span class="tiny">Tarayıcı güvenliği için gereklidir.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tactile -->
+    <div class="card">
+      <div class="head">🤲 Tactile</div>
+      <div class="body">
+        <p class="tiny">USB/BT buzzer entegrasyonu için WebHID veya BLE gerekir. Bu prototipte tanıtım amaçlı yer tutucu.</p>
+        <a class="btn ok" href="https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API" target="_blank" rel="noopener">LEARN MORE</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="card">
+      <div class="head">Speed</div>
+      <div class="body">
+        <input id="speed2" type="range" min="1" max="9" step="1" value="5"/>
+      </div>
+    </div>
+    <div class="card">
+      <div class="head">Session</div>
+      <div class="body">
+        <div class="row num">
+          <span>⏱️ Time</span><input id="time" value="00:00"/>
+          <span>↔ Passes</span><input id="passes" value="0"/>
+          <span>⟳ Sets</span><input id="sets" value="0"/>
+          <button id="reset" class="btn">Reset</button>
+        </div>
+        <div class="row linkrow">
+          <input id="clientLink" readonly value="">
+          <button id="copyLink" class="btn">Copy</button>
+          <button id="openClient" class="btn ok">Open</button>
+        </div>
+        <span class="tiny">Link URL’e tüm ayarlar kodlanır. Popup engellenirse “Open” aynı sekmede açar.</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="head">What Client Sees</div>
+      <div class="body">
+        <div class="preview"><canvas id="thumb"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CLIENT -->
+<div id="clientView" class="clientWrap hidden">
+  <div class="clientCard">
+    <div class="head">Danışan Ekranı</div>
+    <div class="body" style="padding:0">
+      <div style="position:relative">
+        <div class="status" id="cstatus">Hazır</div>
+        <div class="clientStage"><canvas id="stage"></canvas></div>
+        <div class="bar">
+          <button class="btn" id="carm">Ses İzni Ver</button>
+          <label class="tiny"><input id="caud" type="checkbox" checked> Ses Açık</label>
+          <span class="tiny">Kazanç</span>
+          <input id="cgain" type="range" min="0" max="1" step="0.01" value="0.35"/>
+          <button id="full" class="btn right">⛶ Tam Ekran</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const params = new URLSearchParams(location.search);
+  const isClient = params.get('view') === 'client';
+  const $ = (s)=>document.querySelector(s);
+
+  // ---------- Presence ----------
+  let ROOM = params.get('room') || (Math.random().toString(36).slice(2,8));
+  const CH = ('BroadcastChannel' in window) ? new BroadcastChannel('bls-presence') : null;
+  const myId = Math.random().toString(36).slice(2,10);
+  function sendPresence(type){ if(CH) CH.postMessage({type, room: ROOM, id: myId, t: Date.now()}); }
+
+  // ---------- Shared State ----------
+  let STATE = { running:false, killed:false, path:'horizontal', speedHz:1.5, dotSizePx:22,
+    dotColor:'#ef4444', bgColor:'#0b1426', audioEnabled:true, audioGain:0.35, snd:'beep', pos:'center' };
+
+  const COLORS = ['#1e3a8a','#0ea5e9','#22c55e','#eab308','#ef4444','#6b7280','#000000','#ffffff'];
+  const BGS = ['#111827','#334155','#94a3b8','#e5e7eb','#f1f5f9','#ffffff'];
+  const DIRS = ['horizontal','diagonal','vertical','infinity'];
+  const POS = ['center','lower','upper'];
+  function speedFromSlider(v){ const map=[0.5,0.8,1.1,1.3,1.5,1.8,2.2,3.0,4.0]; return map[(+v)-1]||1.5; }
+
+  // ---------- Link builder ----------
+  function buildClientURL(){
+    const p = new URLSearchParams();
+    p.set('view','client'); p.set('room', ROOM);
+    p.set('run', STATE.running? '1':'0');
+    p.set('path', STATE.path); p.set('speed', String(STATE.speedHz)); p.set('size', String(STATE.dotSizePx));
+    p.set('dot', encodeURIComponent(STATE.dotColor)); p.set('bg', encodeURIComponent(STATE.bgColor));
+    p.set('aud', STATE.audioEnabled? '1':'0'); p.set('gain', String(STATE.audioGain));
+    p.set('snd', STATE.snd); p.set('pos', STATE.pos);
+    return location.origin + location.pathname + '?' + p.toString();
+  }
+
+  // ---------- Canvas + Audio ----------
+  function bootCanvas(canvas, statusEl, controls, countPassCb){
+    const ctx=canvas.getContext('2d');
+    let audioCtx=null, master=null;
+    async function armAudio(){
+      if(!audioCtx){ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); master = audioCtx.createGain(); master.gain.value = STATE.audioGain; master.connect(audioCtx.destination); }
+      if(audioCtx.state==='suspended') await audioCtx.resume();
+      statusEl && (statusEl.textContent='Ses hazır');
+    }
+    function setGain(v){ if(master) master.gain.value=Math.max(0,Math.min(1,v)); }
+    function ping(side,ms=90){
+      if(!audioCtx || !master || !STATE.audioEnabled) return;
+      const t0 = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const wave = STATE.snd==='beep'?'sine':STATE.snd==='bell'?'triangle':STATE.snd==='pop'?'square':'sine';
+      osc.type=wave; osc.frequency.value = STATE.snd==='heartbeat'?120:STATE.snd==='snap'?880:660;
+      const env = audioCtx.createGain(); env.gain.setValueAtTime(0,t0); env.gain.linearRampToValueAtTime(1,t0+0.002); env.gain.exponentialRampToValueAtTime(0.0001,t0+ms/1000);
+      const panner = audioCtx.createStereoPanner? audioCtx.createStereoPanner(): null;
+      if(panner){ panner.pan.setValueAtTime(side,t0); osc.connect(env).connect(panner).connect(master); }
+      else { osc.connect(env).connect(master); }
+      osc.start(t0); osc.stop(t0+ms/1000+0.02);
+    }
+    if(controls){
+      controls.arm && controls.arm.addEventListener('click', async()=>{ await armAudio(); setGain(STATE.audioGain); });
+      controls.audio && controls.audio.addEventListener('change', ()=>{ STATE.audioEnabled = controls.audio.checked; });
+      controls.gain && controls.gain.addEventListener('input', ()=>{ STATE.audioGain=parseFloat(controls.gain.value); setGain(STATE.audioGain); });
+      controls.full && controls.full.addEventListener('click', ()=>{ if(canvas.requestFullscreen) canvas.requestFullscreen(); });
+    }
+    let lastT=performance.now(),phase=0,lastSide=0,lastPhase=0;
+    function loop(){
+      const now=performance.now(), dt=Math.min(64, now-lastT); lastT=now;
+      const dpr=devicePixelRatio||1; const W=canvas.clientWidth*dpr, H=canvas.clientHeight*dpr;
+      if(W>0 && H>0){
+        if(canvas.width!==W||canvas.height!==H){ canvas.width=W; canvas.height=H; }
+        ctx.fillStyle = STATE.bgColor; ctx.fillRect(0,0,W,H);
+        if(STATE.running && !STATE.killed){
+          const cycles=STATE.speedHz, d=(dt/1000)*cycles; phase=(phase+d)%1;
+          if(phase<lastPhase && typeof countPassCb==='function'){ countPassCb(); }
+          lastPhase=phase;
+          const tri = phase<.5? phase*2 : (1-phase)*2;
+          let x=.5,y=.5;
+          const yOffset = STATE.pos==='upper'? -0.2 : STATE.pos==='lower'? 0.2 : 0;
+          switch(STATE.path){
+            case 'horizontal': x=tri; y=.5+yOffset; break;
+            case 'vertical': x=.5; y=tri; break;
+            case 'diagonal': x=tri; y=tri; break;
+            case 'infinity': const t=phase*Math.PI*2; x=.5+ .4*Math.sin(t); y=.5+ .25*Math.sin(2*t); break;
+          }
+          if(STATE.path==='horizontal'){
+            const side = phase<.5? -1 : 1;
+            if(side!==lastSide){ lastSide=side; ping(side); }
+          } else { lastSide=0; }
+          const r=(STATE.dotSizePx/2)*dpr, px=(W-2*r)*x+r, py=(H-2*r)*y+r;
+          ctx.beginPath(); ctx.arc(px,py,r,0,Math.PI*2); ctx.fillStyle=STATE.dotColor; ctx.shadowColor=STATE.dotColor+'80'; ctx.shadowBlur=r*.6; ctx.fill(); ctx.shadowBlur=0;
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+    return {armAudio,setGain};
+  }
+
+  // ---------------- Therapist View ----------------
+  if(!isClient){
+    document.getElementById('therapistView').classList.remove('hidden');
+
+    // Presence tracking
+    const conn=$('#conn'), lastSeen=$('#lastSeen'), clients=$('#clients');
+    const presence = new Map();
+    function updatePresenceUI(){
+      const now=Date.now();
+      for(const [id,t] of presence){ if(now - t > 30000) presence.delete(id); }
+      const n = presence.size; clients.textContent = n+' bağlı';
+      if(n===0){ conn.textContent='Client: Bekleniyor…'; conn.className='pill'; lastSeen.textContent='—'; return; }
+      const lastT = Math.max(...presence.values()); const age = Math.round((now - lastT)/1000);
+      lastSeen.textContent = 'Son görüldü: ' + age + 'sn';
+      if(age<=5){ conn.textContent='Client: Bağlı'; conn.className='pill ok'; }
+      else if(age<=15){ conn.textContent='Client: Zayıf bağlantı'; conn.className='pill warn'; }
+      else { conn.textContent='Client: Koptu'; conn.className='pill danger'; }
+    }
+    if(CH){
+      CH.onmessage = (ev)=>{
+        const msg = ev.data||{};
+        if(msg.room!==ROOM) return;
+        if(msg.type==='HELLO' || msg.type==='PING'){ presence.set(msg.id, msg.t || Date.now()); updatePresenceUI(); }
+        else if(msg.type==='BYE'){ presence.delete(msg.id); updatePresenceUI(); }
+      };
+    }
+    setInterval(updatePresenceUI, 1000);
+
+    // Build UI controls
+    const colorSw = $('#colorSw'), bgSw = $('#bgSw'), dirSeg=$('#dirSeg'), posSeg=$('#posSeg');
+    function selectOne(container, el){ [...container.children].forEach(x=>x.classList.remove('on')); el.classList.add('on'); }
+    COLORS.forEach(c=>{ const b=document.createElement('button'); b.className='sw'; b.style.background=c; if(c===STATE.dotColor) b.classList.add('on'); b.addEventListener('click', ()=>{ STATE.dotColor=c; selectOne(colorSw,b); updateLink(); }); colorSw.appendChild(b); });
+    BGS.forEach(c=>{ const b=document.createElement('button'); b.className='sw'; b.style.background=c; if(c===STATE.bgColor) b.classList.add('on'); b.addEventListener('click', ()=>{ STATE.bgColor=c; selectOne(bgSw,b); updateLink(); }); bgSw.appendChild(b); });
+    DIRS.forEach(id=>{ const b=document.createElement('button'); b.textContent=(id==='horizontal'?'↔':id==='diagonal'?'⤢':id==='vertical'?'↕':'∞'); if(id===STATE.path) b.classList.add('on'); b.addEventListener('click', ()=>{ STATE.path=id; selectOne(dirSeg,b); updateLink(); }); dirSeg.appendChild(b); });
+    POS.forEach(id=>{ const b=document.createElement('button'); b.textContent=id; if(id===STATE.pos) b.classList.add('on'); b.addEventListener('click', ()=>{ STATE.pos=id; selectOne(posSeg,b); updateLink(); }); posSeg.appendChild(b); });
+
+    const speed=$('#speed'), speed2=$('#speed2'), speedVal=$('#speedVal'), size=$('#size'), sizeVal=$('#sizeVal');
+    speed.addEventListener('input', ()=>{ STATE.speedHz = speedFromSlider(speed.value); speedVal.textContent=STATE.speedHz.toFixed(1); speed2.value=speed.value; updateLink(); });
+    speed2.addEventListener('input', ()=>{ STATE.speedHz = speedFromSlider(speed2.value); speedVal.textContent=STATE.speedHz.toFixed(1); speed.value=speed2.value; updateLink(); });
+    size.addEventListener('input', ()=>{ STATE.dotSizePx = +size.value; sizeVal.textContent=size.value; updateLink(); });
+
+    // Auditory controls
+    const audChip=$('#audChip'), gain=$('#gain'), armBtn=$('#arm'), muteTherapist=$('#muteTherapist');
+    audChip.addEventListener('click', ()=>{ STATE.audioEnabled = !STATE.audioEnabled; audChip.classList.toggle('on', STATE.audioEnabled); audChip.textContent = STATE.audioEnabled? 'Açık':'Kapalı'; updateLink(); });
+    gain.addEventListener('input', ()=>{ STATE.audioGain = parseFloat(gain.value); updateLink(); });
+    muteTherapist.addEventListener('click', ()=>{ muteTherapist.textContent = muteTherapist.textContent.includes('Mute')? 'Unmute therapist':'Mute for therapist'; alert('Bu buton sadece host önizleme sesini aç/kapa eder.'); });
+
+    const sndChips = $('#sndChips');
+    sndChips.querySelectorAll('.chip').forEach(ch=>{
+      ch.addEventListener('click', ()=>{ STATE.snd = ch.getAttribute('data-snd'); sndChips.querySelectorAll('.chip').forEach(x=>x.classList.remove('on')); ch.classList.add('on'); updateLink(); });
+    });
+
+    // Previews
+    const prevCanvas=$('#preview'), thumbCanvas=$('#thumb');
+    const previewAudio = bootCanvas(prevCanvas, {textContent:''}, null, null);
+    bootCanvas(thumbCanvas, {textContent:''}, null);
+    armBtn.addEventListener('click', ()=> previewAudio.armAudio());
+
+    // --- RAF-based Timer & counters ---
+    const timeEl=$('#time'), passesEl=$('#passes'), setsEl=$('#sets'), resetBtn=$('#reset');
+    let elapsedMs=0, passes=0, sets=0, timerRaf=0, lastTick=performance.now(), timerRunning=false;
+    function fmt(ms){ const s=Math.floor(ms/1000); const m=Math.floor(s/60); const r=s%60; return String(m).padStart(2,'0')+':'+String(r).padStart(2,'0'); }
+    function timerLoop(){
+      if(!timerRunning){ return; }
+      const now=performance.now(); const dt=now-lastTick; lastTick=now; elapsedMs+=dt; timeEl.value=fmt(elapsedMs);
+      timerRaf = requestAnimationFrame(timerLoop);
+    }
+    function startTimer(){ if(!timerRunning){ timerRunning=true; lastTick=performance.now(); timerRaf=requestAnimationFrame(timerLoop);} }
+    function stopTimer(){ if(timerRunning){ cancelAnimationFrame(timerRaf); timerRunning=false; } }
+
+    // Secondary engine purely for counting passes
+    const passCanvas=document.createElement('canvas'); passCanvas.width=10; passCanvas.height=10;
+    bootCanvas(passCanvas, null, null, ()=>{ passes++; passesEl.value=String(passes); if(passes%10===0){ sets++; setsEl.value=String(sets);} });
+
+    // Play/Pause/Stop
+    document.addEventListener('click', (e)=>{
+      if(e.target.id==='play'){ STATE.running=true; startTimer(); updateLink(); }
+      if(e.target.id==='pause'){ STATE.running=false; stopTimer(); updateLink(); }
+      if(e.target.id==='stop'){ STATE.running=false; STATE.killed=true; stopTimer(); setTimeout(()=>{STATE.killed=false;},300); updateLink(); }
+    });
+
+    resetBtn.addEventListener('click', ()=>{ elapsedMs=0; passes=0; sets=0; timeEl.value='00:00'; passesEl.value='0'; setsEl.value='0'; });
+
+    // Client link field + buttons
+    const linkField=$('#clientLink'); function updateLink(){ linkField.value = buildClientURL(); }
+    updateLink();
+    $('#copyLink').addEventListener('click', ()=>{ navigator.clipboard.writeText(linkField.value); });
+    $('#openClient').addEventListener('click', ()=>{
+      const url = linkField.value;
+      const a=document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>{ if(document.hasFocus()){ location.href = url; } }, 200);
+    });
+    $('#invite').addEventListener('click', ()=>{ navigator.clipboard.writeText(linkField.value); $('#conn').textContent='Client link copied'; });
+
+    // Terminate -> new room
+    $('#terminate').addEventListener('click', ()=>{ STATE.running=false; stopTimer(); elapsedMs=0; timeEl.value='00:00'; ROOM=Math.random().toString(36).slice(2,8); updateLink(); alert('New room: '+ROOM); });
+  }
+
+  // ---------------- Client View ----------------
+  else{
+    document.getElementById('clientView').classList.remove('hidden');
+
+    // Parse URL
+    if(params.has('run')) STATE.running = params.get('run')==='1';
+    if(params.has('path')) STATE.path = params.get('path');
+    if(params.has('speed')) STATE.speedHz = parseFloat(params.get('speed'))||STATE.speedHz;
+    if(params.has('size')) STATE.dotSizePx = parseFloat(params.get('size'))||STATE.dotSizePx;
+    if(params.has('dot')) STATE.dotColor = decodeURIComponent(params.get('dot'));
+    if(params.has('bg')) STATE.bgColor = decodeURIComponent(params.get('bg'));
+    if(params.has('aud')) STATE.audioEnabled = params.get('aud')==='1';
+    if(params.has('gain')) STATE.audioGain = Math.max(0,Math.min(1,parseFloat(params.get('gain'))||STATE.audioGain));
+    if(params.has('snd')) STATE.snd = params.get('snd');
+    if(params.has('pos')) STATE.pos = params.get('pos');
+
+    const canvas=$('#stage');
+    const ctrls={arm:$('#carm'), audio:$('#caud'), gain:$('#cgain'), full:$('#full')};
+    bootCanvas(canvas, $('#cstatus'), ctrls);
+
+    // Presence HELLO + heartbeat
+    sendPresence('HELLO'); setInterval(()=>sendPresence('PING'), 2000); window.addEventListener('beforeunload', ()=> sendPresence('BYE'));
+  }
+})();
+</script>
+</body>
 </html>
